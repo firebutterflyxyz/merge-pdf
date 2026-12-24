@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多格式合併 PDF</title>
+<!-- 電腦沒裝對應字體時的備援網路字型（分開載入，任一失敗不影響其他） -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+:root{
+  --bg:#0f1115; --panel:#171a21; --panel2:#1d2129; --line:#2a2f3a; --text:#e7e9ee; --muted:#9aa3b2;
+  --accent:#4f8cff; --accent2:#3b74e0; --danger:#ff6b6b; --ok:#3ecf8e;
+  --pdf:#ff6b6b; --word:#5b9bff; --excel:#3ecf8e; --img:#f5b84b; --heic:#b78cff;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#f4f6f9; --panel:#ffffff; --panel2:#f0f2f6; --line:#dde2ea; --text:#1b1f27; --muted:#667085;
+    --accent:#2f6fe8; --accent2:#2259c4; --danger:#d93f3f; --ok:#16a06a;
+    --pdf:#d94848; --word:#2f6fe8; --excel:#16a06a; --img:#c98a12; --heic:#8a5ad6; color-scheme:light; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-text-size-adjust:100%}
+#app{position:relative;z-index:0;background:var(--bg);min-height:100vh;padding:20px 16px 140px}
+.wrap{max-width:860px;margin:0 auto}
+header h1{font-size:22px;margin:4px 0 6px;letter-spacing:.5px}
+header p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.6}
+.lock{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:var(--ok);
+  background:color-mix(in srgb,var(--ok) 12%,transparent);padding:4px 10px;border-radius:999px}
+
+.mode{margin-top:10px;font-size:12.5px;line-height:1.6;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.mode b{color:var(--text)}
+.mode.on{color:var(--text);border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 10%,var(--panel))}
+.drop{margin-top:18px;border:2px dashed var(--line);border-radius:14px;background:var(--panel);
+  padding:26px 16px;text-align:center;cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.drop .big{font-size:16px;font-weight:700}
+.drop .small{color:var(--muted);font-size:13px;margin-top:6px;line-height:1.6}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+.chip{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+
+.settings{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:14px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13.5px}
+.settings label{display:flex;align-items:center;gap:8px;color:var(--muted)}
+select,input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:7px 10px;font:inherit;font-size:14px}
+input[type=text]{min-width:0}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 8px}
+.toolbar .title{font-weight:700;margin-right:auto;font-size:15px}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;
+  padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;padding:11px 18px;font-size:15px}
+.btn.primary:hover:not(:disabled){background:var(--accent2)}
+
+#list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:12px;user-select:none;-webkit-user-select:none;transition:box-shadow .12s,border-color .12s}
+.rowmain{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 10px;cursor:grab}
+.row.open{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.btn.pg.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pages{border-top:1px solid var(--line);padding:10px 12px 12px;cursor:default}
+.ptools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.ptools input{width:190px;font-size:13px;padding:5px 9px}
+.ptools .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.ptools .hint{font-size:12px;color:var(--muted);flex-basis:100%}
+.ptools .hint.err{color:var(--danger)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:420px;overflow:auto;padding:2px}
+.tile{position:relative;border:2px solid var(--line);border-radius:9px;background:var(--panel2);padding:6px 6px 4px;cursor:pointer;opacity:.45;transition:.12s}
+.tile.on{opacity:1;border-color:var(--accent)}
+.tim{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--bg);border-radius:5px}
+.tim img{max-width:100%;max-height:100%;transition:transform .15s;-webkit-user-drag:none;pointer-events:none}
+.tim .ph{font-size:12px;color:var(--muted)}
+.tl{font-size:12px;margin-top:4px;display:flex;align-items:center;gap:4px;color:var(--muted)}
+.tile.on .tl{color:var(--text)}
+.chk{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--muted);display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:transparent}
+.tile.on .chk{background:var(--accent);border-color:var(--accent);color:#fff}
+.trot{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:7px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--text);cursor:pointer;font-size:14px;padding:0}
+.trot:hover{border-color:var(--accent)}
+.rotbadge{font-size:11px;color:var(--img)}
+.sgh{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;padding:8px 2px 4px;border-bottom:1px dashed var(--line)}
+.sgh:first-child{padding-top:0}
+.sgh b{color:var(--excel);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sgh span{color:var(--muted);font-size:12px;margin-right:auto}
+.tsn{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.settings .grp{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;width:100%;padding-top:8px;border-top:1px solid var(--line)}
+.settings .grp:first-child{border-top:0;padding-top:0}
+.settings .gt{font-weight:700;color:var(--text);min-width:60px}
+.settings input[type=number]{width:70px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:14px}
+.settings input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
+.pn-opts.off{opacity:.4;pointer-events:none}
+.row.dragging{border-color:var(--accent);box-shadow:0 8px 26px rgba(0,0,0,.35);
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel));cursor:grabbing;position:relative;z-index:2}
+.row .idx{width:24px;text-align:center;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;flex:none}
+.thumb{width:52px;height:52px;flex:none;border-radius:8px;background:var(--panel2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:11px;font-weight:700}
+.thumb img{max-width:100%;max-height:100%;display:block;-webkit-user-drag:none;pointer-events:none}
+.meta{flex:1;min-width:0}
+.name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12.5px;color:var(--muted);margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:5px;border:1px solid currentColor}
+.k-pdf{color:var(--pdf)} .k-docx,.k-doc{color:var(--word)} .k-sheet{color:var(--excel)} .k-image{color:var(--img)} .k-heic{color:var(--heic)} .k-unknown{color:var(--muted)}
+.st-err{color:var(--danger)} .st-ok{color:var(--ok)}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.acts{display:flex;gap:4px;flex:none}
+.ib{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  cursor:pointer;font-size:14px;line-height:1;padding:0}
+.ib:hover{border-color:var(--accent)} .ib.del:hover{border-color:var(--danger);color:var(--danger)}
+.handle{flex:none;width:40px;height:44px;display:flex;align-items:center;justify-content:center;font-size:20px;
+  color:var(--muted);touch-action:none;cursor:grab;border-radius:8px}
+.handle:hover{background:var(--panel2);color:var(--text)}
+.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:13.5px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.note{color:var(--muted);font-size:12.5px;line-height:1.7;margin-top:14px}
+.note b{color:var(--text);font-weight:600}
+
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:color-mix(in srgb,var(--panel) 94%,transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line);
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:860px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar .sum{font-size:13px;color:var(--muted);flex:1 1 160px}
+.bar .sum b{color:var(--text)}
+.fn{display:flex;align-items:center;gap:4px;flex:1 1 200px}
+.fn input{flex:1;width:100%}
+.fn span{color:var(--muted);font-size:13px}
+
+.result{margin-top:14px;background:color-mix(in srgb,var(--ok) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--ok) 40%,var(--line));
+  border-radius:12px;padding:12px 14px;display:none;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.result.show{display:flex}
+.result .msg{flex:1;min-width:180px;line-height:1.6}
+.result.warn{background:color-mix(in srgb,var(--img) 12%,var(--panel));border-color:color-mix(in srgb,var(--img) 45%,var(--line))}
+
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:20px}
+.overlay.show{display:flex}
+.ov-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:min(380px,100%)}
+.ov-box .t{font-weight:700;margin-bottom:10px}
+.ov-box .d{font-size:13px;color:var(--muted);min-height:18px;word-break:break-all}
+.prog{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-top:12px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+
+.full-drop{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--accent) 22%,rgba(0,0,0,.6));color:#fff;font-size:20px;font-weight:700;pointer-events:none}
+.full-drop.show{display:flex}
+body.is-dragging, body.is-dragging *{cursor:grabbing!important;user-select:none!important}
+
+/* 離屏排版區（被 #app 覆蓋，不會顯示） */
+#stage{position:absolute;left:0;top:0;z-index:-1;pointer-events:none}
+.rv{background:#fff;color:#111;overflow:hidden}
+.doc-render{color:#111;background:#fff;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC","Heiti TC",sans-serif;
+  font-size:14px;line-height:1.65;word-break:break-word}
+.doc-render p{margin:0 0 8px}
+.doc-render h1{font-size:22px;margin:10px 0 10px}.doc-render h2{font-size:19px;margin:10px 0 8px}
+.doc-render h3{font-size:16px;margin:8px 0 6px}.doc-render h4,.doc-render h5,.doc-render h6{font-size:14.5px;margin:6px 0 4px}
+.doc-render table{border-collapse:collapse;width:100%;margin:8px 0}
+.doc-render td,.doc-render th{border:1px solid #999;padding:4px 6px;vertical-align:top}
+.doc-render td p,.doc-render th p{margin:0}
+.doc-render img{max-width:100%;height:auto}
+.doc-render ul,.doc-render ol{margin:0 0 8px;padding-left:26px}
+.sheet-render{color:#111;background:#fff;width:max-content;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:12px;line-height:1.45}
+.sheet-render .sheet-title{font-weight:700;font-size:15px;margin:0 0 8px;white-space:nowrap}
+.sheet-render table{border-collapse:collapse}
+.sheet-render td,.sheet-render th{border:1px solid #b9bec7;padding:3px 6px;white-space:nowrap;vertical-align:top}
+.sheet-render .wrapcell{max-width:300px;white-space:normal;word-break:break-word}
+
+/* ---- 剪刀 ---- */
+.pgrid{padding:2px}
+.tl .tlt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cut{flex:none;width:26px;height:22px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);
+  font-size:13px;line-height:1;padding:0;cursor:pointer}
+.cut:hover,.cut:focus-visible{background:var(--danger);border-color:var(--danger);color:#fff}
+.row.piece .name{color:var(--text)}
+.row.piece{border-left:3px solid var(--accent)}
+.btn.join{border-color:var(--accent);color:var(--accent)}
+@media (max-width:560px){
+  .rowmain{flex-wrap:wrap;row-gap:6px}
+  .rowmain .meta{flex:1 1 0}
+  .rowmain .handle{order:4}
+  .rowmain .acts{order:5;width:100%;justify-content:flex-end}
+}
+/* ---- 版面整理 ---- */
+.hero{padding:6px 2px 2px}
+.hero h1{font-size:24px;margin:0 0 6px}
+.hero p{margin:0 0 10px;color:var(--muted);font-size:14px;line-height:1.6}
+.help{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.help summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-weight:700;font-size:14.5px}
+.help summary::-webkit-details-marker{display:none}
+.help .help-hint{font-weight:400;font-size:12.5px;color:var(--muted)}
+.help .help-hint::after{content:" ▾"}
+.help[open] .help-hint{font-size:0}
+.help[open] .help-hint::after{content:"收合 ▴";font-size:12.5px}
+.help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:0 14px 14px}
+.help-grid section{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.help-grid h3{margin:0 0 6px;font-size:13.5px;color:var(--accent)}
+.help-grid ul,.help-grid ol{margin:0;padding-left:18px;font-size:13px;line-height:1.75;color:var(--text)}
+.help-grid code{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
+.sec{margin-top:22px}
+.sec-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.sec-h h2{margin:0;font-size:16px}
+.step{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.sec-act{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.sec-p{margin:0;color:var(--muted);font-size:13px}
+.sec .drop{margin-top:0}
+.sec .settings{display:block;margin-top:0;padding:4px 16px}
+.srow{display:grid;grid-template-columns:96px 1fr;gap:10px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.srow:first-child{border-top:0}
+.sl{font-weight:700;font-size:13.5px;color:var(--text)}
+.sc{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.sc label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13.5px}
+.sc .chkl{color:var(--text)}
+.pn-opts{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;width:100%}
+.pn-opts.off{display:none}
+.sec .empty{padding:20px 10px}
+.sec .result{margin-top:10px}
+@media (max-width:560px){
+  .srow{grid-template-columns:1fr;gap:8px}
+  .sec-act{margin-left:0;width:100%}
+  .hero h1{font-size:21px}
+}
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap">
+  <header class="hero">
+    <h1>多格式合併 PDF</h1>
+    <p>PDF、Word、Excel、圖片一次合併成一份 PDF，可排序、挑頁、旋轉、加頁碼。</p>
+    <span class="lock" id="lockTxt">🔒 檔案只在你的瀏覽器處理，不會上傳</span>
+    <div class="mode" id="mode" style="display:none"></div>
+  </header>
+
+  <details class="help">
+    <summary><span>📖 使用說明</span><span class="help-hint">展開</span></summary>
+    <div class="help-grid">
+      <section>
+        <h3>支援格式</h3>
+        <ul>
+          <li>PDF</li>
+          <li>Word：.docx</li>
+          <li>Excel：.xlsx、.xls、.csv</li>
+          <li>圖片：JPG、PNG、HEIC（iPhone 照片）、WebP、GIF、BMP</li>
+        </ul>
+      </section>
+      <section>
+        <h3>基本操作</h3>
+        <ol>
+          <li>點選檔案、拖進頁面，或 Ctrl／⌘＋V 貼上截圖</li>
+          <li>用 ⠿ 拖曳或 ↑↓ 調整順序（電腦可直接拖整列）</li>
+          <li>需要時按「頁面」挑頁、旋轉</li>
+          <li>輸入檔名，按「合併並下載 PDF」</li>
+        </ol>
+      </section>
+      <section>
+        <h3>挑頁與旋轉</h3>
+        <ul>
+          <li>點縮圖切換要／不要；灰色＝不放入</li>
+          <li>Shift＋點選可連續選取</li>
+          <li>輸入範圍：<code>1-3,5,8-</code>（8- 表示到最後一頁）</li>
+          <li>單頁 ↻ 旋轉，或對已選頁整批旋轉</li>
+          <li>Excel 依工作表分組，可整張表選取或排除</li>
+          <li>按頁碼旁的 ✂，從那頁前面剪開成兩項，各自拖曳排序；相鄰的兩段可按「接回」</li>
+        </ul>
+      </section>
+      <section>
+        <h3>頁碼</h3>
+        <ul>
+          <li>依合併後的順序連續編號，跨檔案接續</li>
+          <li>可設定起始頁碼、封面等前幾頁不標</li>
+          <li>旋轉過的頁面，頁碼仍在轉正後的下方</li>
+          <li>只支援數字樣式（如 1、- 1 -、1 / 共）</li>
+        </ul>
+      </section>
+      <section id="helpWordExcel">
+        <h3>Word／Excel 注意事項</h3>
+        <ul>
+          <li>在瀏覽器內重新排版成影像頁，文字無法選取</li>
+          <li>頁首頁尾、精細版面可能與原檔不同</li>
+          <li>Word 預設依原檔分頁；內容較多時會自動延續一頁</li>
+          <li>Excel 每個工作表各自起頁，過寬會改橫式並縮小</li>
+          <li>正式文件建議先在 Office「另存為 PDF」再加入</li>
+        </ul>
+      </section>
+      <section>
+        <h3>大檔案建議</h3>
+        <ul>
+          <li>PDF 幾百頁可直接合併，請用電腦的 Chrome／Edge</li>
+          <li>照片很多時檔案較大，建議用電腦</li>
+          <li>受保護（禁止編輯）的 PDF 會轉成影像頁，較慢</li>
+          <li>若卡住：分批合併，再把結果合併一次</li>
+        </ul>
+      </section>
+    </div>
+  </details>
+
+  <section class="sec">
+    <div class="sec-h"><span class="step">1</span><h2>加入檔案</h2></div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="選擇檔案">
+      <div class="big">點這裡選擇檔案，或拖曳到這裡</div>
+      <div class="small">可一次選多個檔案，也可以 Ctrl／⌘＋V 貼上截圖</div>
+      <div class="chips"><span class="chip">PDF</span><span class="chip">Word</span><span class="chip">Excel</span><span class="chip">JPG／PNG</span><span class="chip">HEIC</span></div>
+      <input type="file" id="file" multiple hidden
+        accept=".pdf,.docx,.doc,.docm,.rtf,.odt,.xlsb,.xlsx,.xls,.xlsm,.csv,.ods,.png,.jpg,.jpeg,.heic,.heif,.webp,.gif,.bmp,application/pdf,image/*">
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="step">2</span><h2>設定</h2></div>
+    <div class="settings">
+      <div class="srow">
+        <div class="sl">圖片</div>
+        <div class="sc">
+          <label>頁面
+            <select id="imgMode">
+              <option value="a4auto">A4（依圖片自動直／橫）</option>
+              <option value="a4p">A4 直式</option>
+              <option value="fit">與圖片同尺寸</option>
+            </select>
+          </label>
+          <label>邊界
+            <select id="imgMargin">
+              <option value="0">無</option>
+              <option value="5">窄（5 mm）</option>
+              <option value="10" selected>標準（10 mm）</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="sl">頁碼</div>
+        <div class="sc">
+          <label class="chkl"><input type="checkbox" id="pnOn"> 加上頁碼</label>
+          <div class="pn-opts off" id="pnOpts">
+            <label>起始 <input type="number" id="pnStart" value="1" min="0" step="1"></label>
+            <label>前 <input type="number" id="pnSkip" value="0" min="0" step="1"> 頁不標</label>
+            <label>位置
+              <select id="pnPos"><option value="bc">下方置中</option><option value="br">下方靠右</option><option value="bl">下方靠左</option><option value="tr">上方靠右</option></select>
+            </label>
+            <label>樣式
+              <select id="pnFmt"><option value="n">1</option><option value="dash">- 1 -</option><option value="of">1 / 共</option></select>
+            </label>
+            <label>字級
+              <select id="pnSize"><option>9</option><option selected>10</option><option>12</option><option>14</option></select>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="srow" id="browserConvGrp">
+        <div class="sl">Word／Excel</div>
+        <div class="sc">
+          <label>字體
+            <select id="docFont">
+              <option value="kai">標楷體</option>
+              <option value="ming">新細明體</option>
+              <option value="hei" selected>微軟正黑體</option>
+            </select>
+          </label>
+          <label>Word 分頁
+            <select id="docBreak">
+              <option value="orig" selected>依原檔分頁</option>
+              <option value="auto">自動排版</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="step">3</span><h2>排序與挑頁</h2>
+      <div class="sec-act">
+        <button class="btn sm" id="sortName">依檔名排序</button>
+        <button class="btn sm" id="reverse">反轉</button>
+        <button class="btn sm" id="clear">清空</button>
+      </div>
+    </div>
+    <ul id="list"></ul>
+    <div class="empty" id="empty">尚未加入檔案</div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="step">4</span><h2>合併下載</h2></div>
+    <p class="sec-p">在畫面最下方輸入檔名，按「合併並下載 PDF」。</p>
+    <div class="result" id="result"><div class="msg" id="resultMsg"></div><button class="btn" id="again">再次下載</button></div>
+  </section>
+</div></div>
+
+<div class="bar"><div class="in">
+  <div class="sum" id="sum">尚未加入檔案</div>
+  <div class="fn"><input type="text" id="fname" aria-label="輸出檔名"><span>.pdf</span></div>
+  <button class="btn primary" id="merge" disabled>合併並下載 PDF</button>
+</div></div>
+
+<div class="overlay" id="ov"><div class="ov-box"><div class="t" id="ovT">處理中…</div><div class="d" id="ovD"></div><div class="prog"><i id="ovP"></i></div></div></div>
+<div class="full-drop" id="fullDrop">放開以加入檔案</div>
+<div id="stage"></div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+
+/* ---------- 外部元件（按需載入） ---------- */
+const LIBS={
+  pdflib:['https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js','https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js','https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'],
+  mammoth:['https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js','https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js'],
+  xlsx:['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],
+  h2c:['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js','https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'],
+  jszip:['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'],
+  heic:['https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js','https://unpkg.com/heic2any@0.0.4/dist/heic2any.min.js'],
+  pdfjsWorker:['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js','https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'],
+  pdfjs:['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js']
+};
+const loading={};
+function loadScript(url){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=url;s.async=true;
+  s.onload=()=>res();s.onerror=()=>{s.remove();rej(new Error(url))};document.head.appendChild(s);});}
+function lib(name){
+  if(!loading[name]){
+    loading[name]=(async()=>{for(const u of LIBS[name]){try{await loadScript(u);return;}catch(e){}}
+      delete loading[name];throw new Error('無法載入轉換元件（'+name+'），請確認網路後重試');})();
+  }
+  return loading[name];
+}
+lib('pdflib').catch(()=>{});
+async function pdfjsReady(){
+  await lib('pdfjsWorker'); await lib('pdfjs');
+  const P=window.pdfjsLib; P.GlobalWorkerOptions.workerSrc=LIBS.pdfjsWorker[0]; return P;
+}
+
+/* ---------- 本機 Office 轉檔模式（由 Start-MergePDF.bat 開啟時） ---------- */
+const LOCAL_TOKEN='__LOCAL_TOKEN__';
+let LOCAL=null;
+const IS_LOCALHOST=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&!LOCAL_TOKEN.startsWith('__');
+const localReady=(async()=>{
+  if(!IS_LOCALHOST) return;
+  try{
+    const r=await fetch('/api/ping',{headers:{'X-Token':LOCAL_TOKEN},cache:'no-store'});
+    const j=await r.json(); if(j&&j.ok) LOCAL={excel:!!j.excel,word:!!j.word};
+  }catch(e){}
+})().then(updateModeUI);
+function updateModeUI(){
+  const el=$('#mode');
+  if(LOCAL&&(LOCAL.excel||LOCAL.word)){
+    el.classList.add('on'); el.style.display='';
+    const hw=$('#helpWordExcel'); if(hw&&LOCAL.excel&&LOCAL.word) hw.innerHTML='<h3>Word／Excel 注意事項</h3><ul><li>由這台電腦的 Office 直接轉 PDF，版面與原檔相同</li><li>Excel：A4、窄邊界、所有欄放進一頁寬、移除原本頁尾</li><li>隱藏與空白的工作表不轉；有密碼的檔案請先解除</li></ul>';
+    const xs=[];
+    if(LOCAL.excel) xs.push('<b>Excel</b>：A4、窄邊界、所有欄放進一頁寬、移除原本頁尾，每個工作表分開標示');
+    if(LOCAL.word) xs.push('<b>Word</b>：照原檔版面與分頁');
+    el.innerHTML='🟢 本機 Office 轉檔已啟用，由這台電腦的 Office 直接轉 PDF。<br>'+xs.join('<br>')+
+      ((!LOCAL.excel||!LOCAL.word)?'<br>（'+(!LOCAL.excel?'Excel':'Word')+' 未安裝，改用瀏覽器轉換）':'');
+    $('#lockTxt').textContent='🔒 檔案只在這台電腦處理，不會上傳到網路';
+    if(LOCAL.excel&&LOCAL.word) $('#browserConvGrp').style.display='none';
+  }else if(IS_LOCALHOST){
+    el.style.display=''; el.innerHTML='⚠ 連不到本機轉檔服務（黑色視窗是不是關掉了？），Excel／Word 先用瀏覽器轉換。';
+  }
+}
+function b64ToBytes(b64){ const s=atob(b64); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function officeConvert(it){
+  const ext=(it.name.includes('.')?it.name.split('.').pop():'').toLowerCase();
+  let r;
+  try{ r=await fetch('/api/convert?ext='+encodeURIComponent(ext),{method:'POST',headers:{'X-Token':LOCAL_TOKEN,'Content-Type':'application/octet-stream'},body:it.file}); }
+  catch(e){ throw new Error('連不到本機轉檔服務，請確認黑色視窗還開著'); }
+  let j; try{ j=await r.json(); }catch(e){ throw new Error('本機轉檔沒有回應'); }
+  if(!j.ok) throw new Error(j.error||'Office 轉換失敗');
+  const parts=Array.isArray(j.parts)?j.parts:(j.parts?[j.parts]:[]);
+  return parts.map(p=>({name:p.name,bytes:b64ToBytes(p.pdf)}));
+}
+async function convSheetOffice(it){
+  const parts=await officeConvert(it);
+  if(!parts.length) throw new Error('沒有可列印的工作表');
+  const out=await PDFLib.PDFDocument.create(); const meta=[];
+  for(let si=0;si<parts.length;si++){
+    const src=await PDFLib.PDFDocument.load(parts[si].bytes,{ignoreEncryption:true});
+    const pages=await out.copyPages(src,src.getPageIndices());
+    pages.forEach((p,k)=>{ out.addPage(p); meta.push({si,sheet:parts[si].name||('工作表'+(si+1)),n:k+1}); });
+  }
+  const bytes=await out.save();
+  it.pageMeta=meta; it.sheetCount=parts.length; it.via='office';
+  it.out={type:'pdf',bytes,pages:out.getPageCount()}; it.thumb=await pdfThumb(bytes);
+}
+async function convWordOffice(it){
+  const parts=await officeConvert(it);
+  if(!parts.length) throw new Error('Word 轉換沒有產生內容');
+  const bytes=parts[0].bytes; const doc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
+  it.via='office'; it.out={type:'pdf',bytes,pages:doc.getPageCount()}; it.thumb=await pdfThumb(bytes);
+}
+
+/* ---------- 下載能力 ---------- */
+let dlApi=null;
+function getDl(){
+  if(dlApi) return Promise.resolve(dlApi);
+  try{ if(window.claude && typeof window.claude.use==='function'){
+    return window.claude.use('downloads').then(d=>{dlApi=d;return d;}).catch(()=>null);
+  }}catch(e){}
+  return Promise.resolve(null);
+}
+setTimeout(getDl,0);
+
+/* ---------- 狀態 ---------- */
+const state={items:[]};
+let uid=0, queueRunning=false, lastPdf=null, lastName='';
+const rows=new Map();
+const KIND_LABEL={pdf:'PDF',docx:'Word',doc:'Word',sheet:'Excel',image:'圖片',heic:'HEIC',unknown:'?'};
+
+function detect(f){
+  const ext=(f.name.includes('.')?f.name.split('.').pop():'').toLowerCase(), t=(f.type||'').toLowerCase();
+  if(ext==='pdf'||t==='application/pdf') return 'pdf';
+  if(ext==='docx') return 'docx';
+  if(['doc','docm','rtf','odt'].includes(ext)) return 'doc';
+  if(['xlsx','xls','xlsm','xlsb','csv','ods'].includes(ext)) return 'sheet';
+  if(['heic','heif'].includes(ext)||/hei[cf]/.test(t)) return 'heic';
+  if(['png','jpg','jpeg','webp','gif','bmp','jfif'].includes(ext)||t.startsWith('image/')) return 'image';
+  return 'unknown';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtSize(b){return b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':(b/1048576).toFixed(1)+' MB';}
+function today(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');}
+$('#fname').value='合併文件_'+today();
+
+function addFiles(list){
+  const files=[...list].filter(f=>f&&f.size>0);
+  if(!files.length) return;
+  for(const f of files){
+    state.items.push({id:++uid,file:f,name:f.name||('貼上圖片_'+uid+'.png'),kind:detect(f),status:'wait',msg:'',out:null,thumb:null});
+  }
+  hideResult(); renderList(); processQueue();
+}
+
+/* ---------- 列表 UI ---------- */
+function rowFor(it){
+  let el=rows.get(it.id);
+  if(!el){
+    el=document.createElement('li'); el.className='row'; el.dataset.id=it.id;
+    el.innerHTML='<div class="rowmain"><span class="idx"></span><div class="thumb"></div><div class="meta"><div class="name"></div><div class="sub"></div></div>'+
+      '<div class="acts"><button class="btn sm join" title="和下一段接回成同一份" hidden>⤓ 接回</button><button class="btn sm pg" title="挑選頁面、旋轉、剪開" disabled>頁面</button><button class="ib up" title="上移" aria-label="上移">↑</button><button class="ib down" title="下移" aria-label="下移">↓</button><button class="ib del" title="移除" aria-label="移除">✕</button></div>'+
+      '<span class="handle" title="拖曳排序" aria-hidden="true">⠿</span></div><div class="pages" hidden></div>';
+    rows.set(it.id,el);
+  }
+  updateRow(it); return el;
+}
+function updateRow(it){
+  const el=rows.get(it.id); if(!el) return;
+  const nm=it.name+pieceLabel(it);
+  el.querySelector('.name').textContent=nm; el.querySelector('.name').title=nm;
+  const th=el.querySelector('.thumb');
+  if(it.pages&&it.pages[0]&&it.pages[0].thumb) it.thumb=it.pages[0].thumb;
+  if(it.thumb){ if(!th.querySelector('img')||th.dataset.src!==it.thumb){th.innerHTML='';const im=new Image();im.draggable=false;im.alt='';im.src=it.thumb;th.appendChild(im);th.dataset.src=it.thumb;} }
+  else { th.innerHTML='<span class="k-'+it.kind+'">'+esc(KIND_LABEL[it.kind])+'</span>'; delete th.dataset.src; }
+  let st='';
+  if(it.status==='wait') st='等待轉換';
+  else if(it.status==='work') st='<span class="spin"></span> 轉換中…';
+  else if(it.status==='ok'){
+    const n=it.pages.length, s=selCount(it), r=it.pages.filter(p=>p.rot).length;
+    st='<span class="st-ok">'+(s===n?n+' 頁':'已選 '+s+' / '+n+' 頁')+'</span>'+(r?'<span class="rotbadge">↻ '+r+' 頁已旋轉</span>':'')+
+      (it.kind==='sheet'&&it.sheetCount?'<span>'+it.sheetCount+' 個工作表</span>':'')+
+      (it.via==='office'?'<span class="st-ok">Office 轉換</span>':'')+
+      (it.kind==='docx'&&it.via!=='office'&&!isPiece(it)?(it.breakMode==='orig'?'<span>依原檔分頁'+(n>it.origPages?'（'+(n-it.origPages)+' 頁內容較多，自動延續）':'')+'</span>':($('#docBreak').value==='orig'?'<span>檔案未記錄分頁，已自動排版</span>':'<span>自動排版</span>')):'');
+  }
+  else st='<span class="st-err">⚠ '+esc(it.msg)+'</span>';
+  el.querySelector('.sub').innerHTML='<span class="tag k-'+it.kind+'">'+esc(KIND_LABEL[it.kind])+'</span><span>'+fmtSize(it.file.size)+'</span>'+st;
+  const pg=el.querySelector('.pg'); pg.disabled=it.status!=='ok'; pg.classList.toggle('on',!!it.open);
+  el.classList.toggle('open',!!it.open);
+  const panel=el.querySelector('.pages');
+  if(it.open&&it.status==='ok'){ if(panel.hidden){ panel.hidden=false; buildPanel(it,panel); } else updateTiles(it); }
+  else if(!panel.hidden){ panel.hidden=true; panel.innerHTML=''; }
+}
+const selCount=it=>it.pages?it.pages.reduce((s,p)=>s+(p.sel?1:0),0):0;
+const totalPages=it=>it.out?(it.out.type==='pdf'?it.out.pages:1):0;
+const isPiece=it=>!!(it.pages&&it.pages.length&&(it.pages[0].src!==0||it.pages[it.pages.length-1].src!==totalPages(it)-1));
+function pieceLabel(it){
+  if(it.status!=='ok'||!isPiece(it)) return '';
+  const a=it.pages[0].src+1, b=it.pages[it.pages.length-1].src+1;
+  return a===b?'（第 '+a+' 頁）':'（第 '+a+'–'+b+' 頁）';
+}
+/* ✂ 在 at 這頁之前剪開，變成前後兩項 */
+function splitItem(it,at){
+  if(!it.pages||at<=0||at>=it.pages.length) return;
+  const i=state.items.indexOf(it); if(i<0) return;
+  const b=Object.assign({},it,{id:++uid,pages:it.pages.slice(at),open:true,thumbsLoading:false,thumb:null});
+  it.pages=it.pages.slice(0,at); it.open=true;
+  state.items.splice(i+1,0,b);
+  const el=rows.get(it.id); if(el){ const pn=el.querySelector('.pages'); pn.hidden=true; pn.innerHTML=''; }
+  lastTile=null; hideResult(); renderList();
+}
+function canJoin(a,b){
+  return !!(a&&b&&a.status==='ok'&&b.status==='ok'&&a.group&&a.group===b.group&&a.out===b.out&&
+    b.pages[0].src===a.pages[a.pages.length-1].src+1);
+}
+function joinNext(it){
+  const i=state.items.indexOf(it), b=state.items[i+1]; if(!canJoin(it,b)) return;
+  it.pages=it.pages.concat(b.pages); state.items.splice(i+1,1);
+  const el=rows.get(it.id); if(el){ const pn=el.querySelector('.pages'); pn.hidden=true; pn.innerHTML=''; }
+  lastTile=null; hideResult(); renderList();
+}
+
+/* ---------- 頁面面板：挑頁、旋轉 ---------- */
+function buildPanel(it,panel){
+  panel.innerHTML='<div class="ptools">'+
+    '<input type="text" class="rng" placeholder="頁碼範圍，例：1-3,5,8-" aria-label="頁碼範圍">'+
+    '<button class="btn sm" data-a="range">只選這些頁</button>'+
+    '<button class="btn sm" data-a="all">全選</button><button class="btn sm" data-a="none">全不選</button><button class="btn sm" data-a="inv">反選</button>'+
+    '<span class="sep"></span><button class="btn sm" data-a="rl">↺ 已選頁</button><button class="btn sm" data-a="rr">↻ 已選頁</button><button class="btn sm" data-a="r0">取消旋轉</button>'+
+    '<span class="hint">點縮圖切換是否要這頁（按住 Shift 可連續選）；每頁右上 ↻ 可單獨旋轉。</span></div><div class="pgrid"></div>';
+  const g=panel.querySelector('.pgrid'), M=it.pages.some(p=>p.meta);
+  if(it.pages.length>1){ const h=panel.querySelector('.hint'); h.textContent+=' 按頁碼旁的 ✂ 可從那頁前面剪開，變成兩項分別拖曳。'; }
+  if(M) panel.querySelector('.hint').textContent='點縮圖切換是否要這頁（按住 Shift 可連續選）；每頁右上 ↻ 可單獨旋轉。範圍請用縮圖上的 # 總頁序。';
+  let html='', last=-1;
+  it.pages.forEach((p,i)=>{
+    const m=p.meta;
+    if(m&&m.si!==last){ last=m.si; const cnt=it.pages.filter(x=>x.meta&&x.meta.si===m.si).length;
+      html+='<div class="sgh" data-si="'+m.si+'"><b title="'+esc(m.sheet)+'">'+esc(m.sheet)+'</b><span>'+cnt+' 頁</span>'+
+        '<button class="btn sm" data-a="sheetOn">選此表</button><button class="btn sm" data-a="sheetOff">不要此表</button></div>'; }
+    const label=m?('第 '+m.n+' 頁'):('第 '+(p.src+1)+' 頁');
+    const sub=m?'<div class="tsn" title="'+esc(m.sheet)+'（第'+m.n+'頁）">'+esc(m.sheet)+'・#'+(p.src+1)+'</div>':'';
+    html+='<div class="tile" data-i="'+i+'"><div class="tim"><span class="ph">'+(p.src+1)+'</span></div>'+
+      '<div class="tl"><span class="chk">✓</span><span class="tlt">'+label+'</span>'+(i>0?'<button class="cut" data-a="cut" title="從這頁前面剪開，分成兩項" aria-label="從'+label+'前面剪開">✂</button>':'')+'</div>'+sub+
+      '<button class="trot" data-a="rot" title="旋轉這頁" aria-label="旋轉'+esc(m?m.sheet+' ':'')+label+'">↻</button></div>';
+  });
+  g.innerHTML=html;
+  updateTiles(it); loadPageThumbs(it);
+}
+function updateTiles(it){
+  const el=rows.get(it.id); if(!el) return;
+  el.querySelectorAll('.tile').forEach(t=>{
+    const p=it.pages[+t.dataset.i]; t.classList.toggle('on',p.sel);
+    const tim=t.querySelector('.tim');
+    if(p.thumb&&!tim.querySelector('img')){ tim.innerHTML=''; const im=new Image(); im.alt=''; im.draggable=false; im.src=p.thumb; tim.appendChild(im); }
+    const im=tim.querySelector('img'); if(im) im.style.transform=p.rot?'rotate('+p.rot+'deg)':'';
+  });
+}
+async function loadPageThumbs(it){
+  if(it.thumbsLoading||it.pages.every(p=>p.thumb)) return;
+  if(it.out.type!=='pdf'){ it.pages[0].thumb=it.thumb; updateTiles(it); return; }
+  it.thumbsLoading=true;
+  try{
+    const P=await pdfjsReady();
+    const doc=await P.getDocument({data:it.out.bytes.slice(),isEvalSupported:false}).promise;
+    for(let i=0;i<it.pages.length;i++){
+      if(!state.items.includes(it)) break;
+      const pg=it.pages[i]; if(!pg||pg.thumb||pg.src>=doc.numPages) continue;
+      const page=await doc.getPage(pg.src+1); const v1=page.getViewport({scale:1});
+      const vp=page.getViewport({scale:220/Math.max(v1.width,v1.height)});
+      const c=document.createElement('canvas'); c.width=Math.ceil(vp.width); c.height=Math.ceil(vp.height);
+      const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:g,viewport:vp}).promise;
+      pg.thumb=c.toDataURL('image/jpeg',0.75); c.width=c.height=0;
+      if(i===0) updateRow(it); else if(it.open) updateTiles(it);
+    }
+    doc.destroy();
+  }catch(e){ console.warn('page thumbs',e); }
+  finally{ it.thumbsLoading=false; }
+}
+function parseRange(str,n){
+  const s=String(str).replace(/[～~—–－]/g,'-').replace(/\s*-\s*/g,'-').replace(/[，、；;\s]+/g,',').replace(/^,+|,+$/g,'');
+  if(!s) return null;
+  const set=new Set();
+  for(const part of s.split(',')){
+    if(!part) continue;
+    const m=part.match(/^(\d*)-(\d*)$/);
+    let a,b;
+    if(m){ if(!m[1]&&!m[2]) return null; a=m[1]?+m[1]:1; b=m[2]?+m[2]:n; }
+    else if(/^\d+$/.test(part)){ a=b=+part; }
+    else return null;
+    if(m&&m[1]&&m[2]&&a>b) [a,b]=[b,a];
+    for(let i=Math.max(1,a);i<=Math.min(n,b);i++) set.add(i-1);
+  }
+  return set;
+}
+function panelAction(it,a,btn){
+  const P=it.pages;
+  if(a==='all') P.forEach(p=>p.sel=true);
+  else if(a==='none') P.forEach(p=>p.sel=false);
+  else if(a==='inv') P.forEach(p=>p.sel=!p.sel);
+  else if(a==='rl'||a==='rr'){ const d=a==='rr'?90:270; P.forEach(p=>{ if(p.sel) p.rot=(p.rot+d)%360; }); }
+  else if(a==='r0') P.forEach(p=>p.rot=0);
+  else if(a==='sheetOn'||a==='sheetOff'){ const si=+btn.closest('.sgh').dataset.si; P.forEach(p=>{ if(p.meta&&p.meta.si===si) p.sel=a==='sheetOn'; }); }
+  else if(a==='range'){
+    const panel=btn.closest('.pages'), inp=panel.querySelector('.rng'), hint=panel.querySelector('.hint');
+    const set=parseRange(inp.value,totalPages(it));
+    const hit=set?P.filter(p=>set.has(p.src)).length:0;
+    const span=isPiece(it)?'這段是第 '+(P[0].src+1)+'–'+(P[P.length-1].src+1)+' 頁':'共 '+P.length+' 頁';
+    if(!set||!hit){ hint.textContent='看不懂這個範圍，或範圍不在這段裡，請用像「1-3,5,8-」的格式（'+span+'）。'; hint.classList.add('err'); return; }
+    P.forEach(p=>p.sel=set.has(p.src)); hint.textContent='已選 '+hit+' 頁。'; hint.classList.remove('err');
+  }
+  hideResult(); updateRow(it); updateSummary();
+}
+function renderList(){
+  const ul=$('#list');
+  state.items.forEach((it,i)=>{const el=rowFor(it); if(ul.children[i]!==el) ul.insertBefore(el,ul.children[i]||null); el.querySelector('.idx').textContent=i+1;
+    el.querySelector('.join').hidden=!canJoin(it,state.items[i+1]); el.classList.toggle('piece',isPiece(it));});
+  const keep=new Set(state.items.map(i=>i.id));
+  for(const [id,el] of rows){ if(!keep.has(id)){ el.remove(); rows.delete(id);} }
+  $('#empty').style.display=state.items.length?'none':'block';
+  updateSummary();
+}
+function updateSummary(){
+  const n=state.items.length, ok=state.items.filter(i=>i.status==='ok'), busy=state.items.some(i=>i.status==='wait'||i.status==='work');
+  const err=state.items.filter(i=>i.status==='err').length;
+  const pages=ok.reduce((s,i)=>s+selCount(i),0);
+  let t=n?('<b>'+n+'</b> 個檔案・<b>'+pages+'</b> 頁'):'尚未加入檔案';
+  if(busy) t+='・轉換中…'; if(err) t+='・<span class="st-err">'+err+' 個無法轉換（合併時略過）</span>';
+  $('#sum').innerHTML=t;
+  $('#merge').disabled=busy||!pages;
+}
+
+/* 按鈕：上移/下移/刪除；頁面面板 */
+let lastTile=null;
+$('#list').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.classList.contains('rng')){ e.preventDefault(); const row=e.target.closest('.row'); const it=state.items.find(x=>x.id===+row.dataset.id); if(it) panelAction(it,'range',e.target); }
+});
+$('#list').addEventListener('click',e=>{
+  const panel=e.target.closest('.pages');
+  if(panel){
+    const row=panel.closest('.row'); const it=state.items.find(x=>x.id===+row.dataset.id); if(!it) return;
+    const b=e.target.closest('button'); const tile=e.target.closest('.tile');
+    if(b&&b.dataset.a==='cut'&&tile){ splitItem(it,+tile.dataset.i); return; }
+    if(b&&b.dataset.a==='rot'&&tile){ const p=it.pages[+tile.dataset.i]; p.rot=(p.rot+90)%360; hideResult(); updateRow(it); return; }
+    if(b&&b.dataset.a){ panelAction(it,b.dataset.a,b); return; }
+    if(tile){
+      const i=+tile.dataset.i;
+      if(e.shiftKey&&lastTile&&lastTile.id===it.id){ const v=it.pages[lastTile.i].sel; const [a,z]=i<lastTile.i?[i,lastTile.i]:[lastTile.i,i]; for(let k=a;k<=z;k++) it.pages[k].sel=v; }
+      else it.pages[i].sel=!it.pages[i].sel;
+      lastTile={id:it.id,i}; hideResult(); updateRow(it); updateSummary();
+    }
+    return;
+  }
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.classList.contains('join')){ const it=state.items.find(x=>x.id===+b.closest('.row').dataset.id); if(it) joinNext(it); return; }
+  if(b.classList.contains('pg')){ const it=state.items.find(x=>x.id===+b.closest('.row').dataset.id); if(it){ it.open=!it.open; updateRow(it);} return; }
+  const row=b.closest('.row'); const id=+row.dataset.id; const i=state.items.findIndex(x=>x.id===id); if(i<0) return;
+  if(b.classList.contains('del')){ state.items.splice(i,1); }
+  else if(b.classList.contains('up')&&i>0){ [state.items[i-1],state.items[i]]=[state.items[i],state.items[i-1]]; }
+  else if(b.classList.contains('down')&&i<state.items.length-1){ [state.items[i+1],state.items[i]]=[state.items[i],state.items[i+1]]; }
+  hideResult(); renderList();
+});
+$('#sortName').onclick=()=>{const c=new Intl.Collator('zh-Hant',{numeric:true,sensitivity:'base'});state.items.sort((a,b)=>c.compare(a.name,b.name));hideResult();renderList();};
+$('#reverse').onclick=()=>{state.items.reverse();hideResult();renderList();};
+$('#clear').onclick=()=>{state.items=[];hideResult();renderList();};
+
+/* ---------- 拖曳排序（滑鼠、觸控皆可） ---------- */
+let drag=null;
+$('#list').addEventListener('pointerdown',e=>{
+  const row=e.target.closest('.row'); if(!row||e.target.closest('button')||e.target.closest('.pages')) return;
+  const onHandle=!!e.target.closest('.handle');
+  if(e.pointerType!=='mouse'&&!onHandle) return;   // 觸控只用把手，避免影響捲動
+  if(e.pointerType==='mouse'&&e.button!==0) return;
+  if(onHandle) e.preventDefault();
+  drag={row,pid:e.pointerId,sy:e.clientY,y:e.clientY,active:false,raf:0};
+  if(onHandle&&e.pointerType!=='mouse') activate();
+});
+function activate(){ drag.active=true; drag.row.classList.add('dragging'); document.body.classList.add('is-dragging'); drag.raf=requestAnimationFrame(tick); }
+window.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.pid) return;
+  drag.y=e.clientY;
+  if(!drag.active){ if(Math.abs(e.clientY-drag.sy)<5) return; activate(); }
+  e.preventDefault(); reposition();
+},{passive:false});
+function endDrag(e){
+  if(!drag||(e&&e.pointerId!==drag.pid)) return;
+  const d=drag; drag=null; cancelAnimationFrame(d.raf);
+  if(d.active){ d.row.classList.remove('dragging'); document.body.classList.remove('is-dragging');
+    const order=[...$('#list').children].map(r=>+r.dataset.id); const pos=new Map(order.map((id,i)=>[id,i]));
+    state.items.sort((a,b)=>pos.get(a.id)-pos.get(b.id)); hideResult(); renderList(); }
+}
+window.addEventListener('pointerup',endDrag); window.addEventListener('pointercancel',endDrag);
+function reposition(){
+  const ul=$('#list'), r=drag.row; let before=null;
+  for(const el of ul.children){ if(el===r) continue; const b=el.getBoundingClientRect(); if(drag.y<b.top+b.height/2){before=el;break;} }
+  if(before){ if(r.nextSibling!==before) ul.insertBefore(r,before); } else if(ul.lastElementChild!==r) ul.appendChild(r);
+}
+function tick(){
+  if(!drag||!drag.active) return;
+  const top=70, bottom=window.innerHeight-110;
+  if(drag.y<top) window.scrollBy(0,-Math.ceil((top-drag.y)/4));
+  else if(drag.y>bottom) window.scrollBy(0,Math.ceil((drag.y-bottom)/4));
+  reposition(); drag.raf=requestAnimationFrame(tick);
+}
+
+/* ---------- 加入檔案：點選、拖入、貼上 ---------- */
+const drop=$('#drop'), fileIn=$('#file');
+drop.onclick=()=>fileIn.click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fileIn.click();}};
+fileIn.onchange=()=>{addFiles(fileIn.files);fileIn.value='';};
+let dragDepth=0;
+const hasFiles=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
+window.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth++;$('#fullDrop').classList.add('show');drop.classList.add('over');});
+window.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';});
+window.addEventListener('dragleave',e=>{if(!hasFiles(e))return;if(--dragDepth<=0){dragDepth=0;$('#fullDrop').classList.remove('show');drop.classList.remove('over');}});
+window.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$('#fullDrop').classList.remove('show');drop.classList.remove('over');addFiles(e.dataTransfer.files);});
+window.addEventListener('paste',e=>{
+  if(e.target&&e.target.matches&&e.target.matches('input,textarea')) return;
+  const fs=[...(e.clipboardData?e.clipboardData.items:[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+  if(fs.length){e.preventDefault();addFiles(fs.map((f,i)=>f.name&&f.name!=='image.png'?f:new File([f],'貼上圖片_'+today()+'_'+(uid+i+1)+'.'+((f.type.split('/')[1]||'png').replace('jpeg','jpg')),{type:f.type})));}
+});
+
+/* ---------- 轉換佇列 ---------- */
+async function processQueue(){
+  if(queueRunning) return; queueRunning=true;
+  try{
+    let it;
+    while((it=state.items.find(i=>i.status==='wait'))){
+      it.status='work'; updateRow(it); updateSummary();
+      try{ await convert(it);
+        const n=it.out.type==='pdf'?it.out.pages:1;
+        it.pages=Array.from({length:n},(_,k)=>({sel:true,rot:0,thumb:null,src:k,meta:it.pageMeta?it.pageMeta[k]:null})); it.pages[0].thumb=it.thumb; it.group=it.id;
+        it.status='ok'; }
+      catch(e){ console.error(e); it.status='err'; it.msg=(e&&(e.message||e.msg))||String(e); }
+      updateRow(it); updateSummary();
+    }
+  } finally { queueRunning=false; updateSummary(); }
+}
+
+async function convert(it){
+  await lib('pdflib'); await localReady;
+  it.via='browser';
+  switch(it.kind){
+    case 'pdf': return convPdf(it);
+    case 'image': return convImage(it,it.file);
+    case 'heic': return convImage(it,await heicToJpeg(it.file));
+    case 'docx': return (LOCAL&&LOCAL.word)?convWordOffice(it):convDocx(it);
+    case 'sheet': return (LOCAL&&LOCAL.excel)?convSheetOffice(it):convSheet(it);
+    case 'doc': if(LOCAL&&LOCAL.word) return convWordOffice(it);
+      throw new Error('此格式無法在瀏覽器轉換，請用 Word 另存為 .docx 或 PDF（或改用本機 Office 轉檔版）');
+    default: throw new Error('不支援的格式');
+  }
+}
+
+/* PDF */
+async function convPdf(it){
+  const bytes=new Uint8Array(await it.file.arrayBuffer());
+  let doc=null;
+  try{ doc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true}); }catch(e){ doc=null; }
+  if(doc&&!doc.isEncrypted){
+    it.out={type:'pdf',bytes,pages:doc.getPageCount()};
+    it.thumb=await pdfThumb(bytes);
+    return;
+  }
+  // 有保護或結構異常 → 改用影像頁
+  const r=await rasterizePdf(bytes);
+  it.out={type:'pdf',bytes:r.bytes,pages:r.pages}; it.thumb=r.thumb;
+}
+async function pdfThumb(bytes){
+  try{
+    const P=await pdfjsReady();
+    const doc=await P.getDocument({data:bytes.slice(),isEvalSupported:false}).promise;
+    const page=await doc.getPage(1); const v1=page.getViewport({scale:1});
+    const s=150/Math.max(v1.width,v1.height); const vp=page.getViewport({scale:s});
+    const c=document.createElement('canvas'); c.width=Math.ceil(vp.width); c.height=Math.ceil(vp.height);
+    const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:g,viewport:vp}).promise;
+    const url=c.toDataURL('image/jpeg',0.8); doc.destroy(); return url;
+  }catch(e){ console.warn('thumb',e); return null; }
+}
+async function rasterizePdf(bytes){
+  const P=await pdfjsReady(); let doc;
+  try{ doc=await P.getDocument({data:bytes.slice(),isEvalSupported:false}).promise; }
+  catch(e){ if(e&&e.name==='PasswordException') throw new Error('此 PDF 需要開啟密碼，請先解除密碼'); throw new Error('PDF 無法讀取（檔案可能損毀）'); }
+  const out=await PDFLib.PDFDocument.create(); let thumb=null;
+  for(let i=1;i<=doc.numPages;i++){
+    const page=await doc.getPage(i); const v1=page.getViewport({scale:1}); const vp=page.getViewport({scale:2});
+    const c=document.createElement('canvas'); c.width=Math.ceil(vp.width); c.height=Math.ceil(vp.height);
+    const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:g,viewport:vp}).promise;
+    if(!thumb) thumb=smallThumb(c,c.width,c.height);
+    const img=await out.embedJpg(await canvasBytes(c,'image/jpeg',0.9));
+    const p=out.addPage([v1.width,v1.height]); p.drawImage(img,{x:0,y:0,width:v1.width,height:v1.height});
+    c.width=c.height=0;
+  }
+  const n=doc.numPages; doc.destroy();
+  return {bytes:await out.save(),pages:n,thumb};
+}
+
+/* 圖片 */
+async function heicToJpeg(file){
+  try{
+    await lib('heic');
+    const r=await window.heic2any({blob:file,toType:'image/jpeg',quality:0.92});
+    return Array.isArray(r)?r[0]:r;
+  }catch(e){
+    try{ const d=await decodeImage(file); d.done(); return file; } // Safari 可原生解碼
+    catch(_){ throw new Error('HEIC 轉換失敗'+(e&&e.message?'：'+e.message:'')); }
+  }
+}
+async function decodeImage(blob){
+  if(window.createImageBitmap){
+    try{ const b=await createImageBitmap(blob,{imageOrientation:'from-image'}); return {src:b,w:b.width,h:b.height,done:()=>{try{b.close()}catch(e){}}}; }catch(e){}
+  }
+  const url=URL.createObjectURL(blob); const img=new Image(); img.src=url;
+  try{ await img.decode(); }catch(e){ URL.revokeObjectURL(url); throw new Error('圖片無法讀取'); }
+  return {src:img,w:img.naturalWidth,h:img.naturalHeight,done:()=>URL.revokeObjectURL(url)};
+}
+function canvasBytes(c,type,q){
+  return new Promise((res,rej)=>c.toBlob(b=>{ if(!b) return rej(new Error('影像編碼失敗（圖片可能過大）')); b.arrayBuffer().then(a=>res(new Uint8Array(a)),rej); },type,q));
+}
+function smallThumb(src,w,h){
+  const k=150/Math.max(w,h); const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(src,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',0.8);
+}
+async function convImage(it,blob){
+  const isPng=/png$/i.test(it.name)||blob.type==='image/png';
+  const d=await decodeImage(blob);
+  try{
+    const MAX=3508; const k=Math.min(1,MAX/Math.max(d.w,d.h)); const w=Math.max(1,Math.round(d.w*k)), h=Math.max(1,Math.round(d.h*k));
+    const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d');
+    if(!isPng){ g.fillStyle='#fff'; g.fillRect(0,0,w,h); }
+    g.drawImage(d.src,0,0,w,h);
+    const bytes=await canvasBytes(c,isPng?'image/png':'image/jpeg',0.92);
+    it.thumb=smallThumb(c,w,h); c.width=c.height=0;
+    it.out={type:'img',bytes,fmt:isPng?'png':'jpg',w,h};
+  } finally { d.done(); }
+}
+
+/* Word / Excel → 影像頁 */
+const PX_A4W=794, PX_A4H=1123, MARGIN=56, RS=2;
+// 先用電腦內建字體；沒有時改用外觀相近的網路字型
+const FONT_STACKS={
+  kai:'"DFKai-SB","標楷體","BiauKai","TW-Kai","Kaiti TC","STKaiti","LXGW WenKai TC",serif',
+  ming:'"PMingLiU","新細明體","MingLiU","細明體","LiSong Pro","Apple LiSung","Songti TC","Noto Serif TC",serif',
+  hei:'"Microsoft JhengHei","微軟正黑體","PingFang TC","Heiti TC","Noto Sans TC",sans-serif'
+};
+const WEB_FALLBACK={kai:'LXGW WenKai TC',ming:'Noto Serif TC',hei:'Noto Sans TC'};
+const curFont=()=>FONT_STACKS[$('#docFont').value]||FONT_STACKS.hei;
+async function ensureFont(text){
+  try{
+    if(!document.fonts||!document.fonts.load) return;
+    const uniq=[...new Set(String(text||'').replace(/\s/g,''))].join('').slice(0,6000)||'中文';
+    const fam=WEB_FALLBACK[$('#docFont').value];
+    await Promise.race([
+      Promise.all([document.fonts.load('400 14px "'+fam+'"',uniq),document.fonts.load('700 14px "'+fam+'"',uniq)]),
+      new Promise(r=>setTimeout(r,8000))
+    ]);
+  }catch(e){}
+}
+async function renderNodeToPdf(pdf,node,opt){
+  await lib('h2c');
+  const stage=$('#stage');
+  const vpEl=document.createElement('div'); vpEl.className='rv';
+  const inner=document.createElement('div');
+  inner.appendChild(node); vpEl.appendChild(inner); stage.appendChild(vpEl);
+  try{
+    let landscape=!!opt.landscape;
+    const font=curFont(); node.style.fontFamily=font;
+    vpEl.style.width=(PX_A4W-2*MARGIN)+'px'; inner.style.width=(PX_A4W-2*MARGIN)+'px';
+    await Promise.all([...node.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):null));
+    await ensureFont(node.textContent+(opt.footerText||'')+'（第0123456789頁）');
+    try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(e){}
+    if(opt.auto){ if(node.offsetWidth>PX_A4W-2*MARGIN) landscape=true; }
+    const PW=landscape?PX_A4H:PX_A4W, PH=landscape?PX_A4W:PX_A4H, CW=PW-2*MARGIN, CH=PH-2*MARGIN;
+    vpEl.style.width=CW+'px'; vpEl.style.height=CH+'px'; inner.style.width=CW+'px';
+    if(opt.fitWidth){ const w=node.offsetWidth; if(w>CW){ const s=CW/w; node.style.transformOrigin='0 0'; node.style.transform='scale('+s+')'; } }
+    if(opt.fitPage){ const h0=node.getBoundingClientRect().height; if(h0>CH&&h0<=CH*1.3){ node.style.transformOrigin='0 0'; node.style.transform='scale('+(CH/h0-0.002)+')'; } }
+    const base=node.getBoundingClientRect();
+    const totalH=base.height;
+    const cands=[...node.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,tr,table,img,hr,blockquote,.sheet-title')]
+      .map(e=>e.getBoundingClientRect().bottom-base.top).filter(v=>v>0).sort((a,b)=>a-b);
+    let y=0, guard=0, thumb=null, pages=0;
+    const size=landscape?[841.89,595.28]:[595.28,841.89];
+    while(y<totalH-1&&guard++<400){
+      inner.style.marginTop=(-y)+'px';
+      const cv=await window.html2canvas(vpEl,{scale:RS,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0,windowWidth:PW+40,windowHeight:PH+40});
+      let cut;
+      const remain=totalH-y;
+      if(remain<=CH+0.5){ cut=remain; }
+      else{
+        const lim=y+CH; let c=null;
+        for(const v of cands){ if(v<=lim+0.5&&v>y+CH*0.6) c=v; if(v>lim+0.5) break; }
+        cut = c!==null ? (c-y) : findCut(cv)/RS;
+      }
+      cut=Math.max(1,Math.min(cut,CH));
+      const ph=Math.min(cv.height,Math.ceil(cut*RS));
+      const page=document.createElement('canvas'); page.width=PW*RS; page.height=PH*RS;
+      const g=page.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,page.width,page.height);
+      g.drawImage(cv,0,0,cv.width,ph,MARGIN*RS,MARGIN*RS,cv.width,ph);
+      if(opt.footer){
+        g.fillStyle='#333'; g.textAlign='center'; g.textBaseline='alphabetic';
+        g.font=(12*RS)+'px '+font;
+        g.fillText(opt.footer(pages),PW*RS/2,(PH-42)*RS,(PW-2*MARGIN)*RS);
+      }
+      if(!thumb) thumb=smallThumb(page,page.width,page.height);
+      const img=await pdf.embedJpg(await canvasBytes(page,'image/jpeg',0.88));
+      const p=pdf.addPage(size); p.drawImage(img,{x:0,y:0,width:size[0],height:size[1]});
+      pages++; y+=cut; cv.width=cv.height=0; page.width=page.height=0;
+    }
+    return {thumb,pages};
+  } finally { vpEl.remove(); }
+}
+function findCut(c){
+  const W=c.width,H=c.height,minY=Math.floor(H*0.7);
+  let data; try{ data=c.getContext('2d').getImageData(0,minY,W,H-minY).data; }catch(e){ return H; }
+  for(let y=H-1;y>=minY;y--){
+    const row=(y-minY)*W*4; let blank=true;
+    for(let x=0;x<W;x+=3){ const i=row+x*4; if(data[i]<240||data[i+1]<240||data[i+2]<240){blank=false;break;} }
+    if(blank) return y+1;
+  }
+  return H;
+}
+/* 讀出 Word 原本的分頁位置：Word 存檔時記錄的分頁點 + 手動分頁符號 */
+const PB='';
+async function markBreaks(ab){
+  await lib('jszip');
+  const zip=await window.JSZip.loadAsync(ab);
+  const f=zip.file('word/document.xml'); if(!f) return {ab,count:0};
+  let xml=await f.async('string'), count=0;
+  xml=xml.replace(/<w:lastRenderedPageBreak\s*\/>/g,()=>{count++;return '<w:t>'+PB+'</w:t>';});
+  xml=xml.replace(/<w:br\b[^>]*w:type="page"[^>]*\/>/g,()=>{count++;return '<w:t>'+PB+'</w:t>';});
+  if(!count) return {ab,count:0};
+  zip.file('word/document.xml',xml);
+  return {ab:await zip.generateAsync({type:'arraybuffer'}),count};
+}
+function hasContent(n){
+  const t=(n.textContent||'').replace(/[\s ]/g,'');
+  return t.length>0||!!(n.querySelector&&n.querySelector('img'));
+}
+function splitAtMarkers(root){
+  const segs=[];
+  for(let guard=0;guard<5000;guard++){
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let tn=null,off=-1;
+    while(w.nextNode()){ const i=w.currentNode.data.indexOf(PB); if(i>=0){tn=w.currentNode;off=i;break;} }
+    if(!tn) break;
+    const rg=document.createRange(); rg.setStart(root,0); rg.setEnd(tn,off);
+    const frag=rg.extractContents();      // 會自動把被切開的段落／表格拆成兩半
+    tn.deleteData(0,1);
+    if(hasContent(frag)) segs.push(frag);
+  }
+  if(hasContent(root)){ const f=document.createDocumentFragment(); while(root.firstChild) f.appendChild(root.firstChild); segs.push(f); }
+  return segs;
+}
+async function convDocx(it){
+  await lib('mammoth');
+  let ab=await it.file.arrayBuffer(), marked=0;
+  if($('#docBreak').value==='orig'){ try{ const m=await markBreaks(ab); ab=m.ab; marked=m.count; }catch(e){ console.warn('page breaks',e); } }
+  const r=await window.mammoth.convertToHtml({arrayBuffer:ab});
+  const root=document.createElement('div');
+  root.innerHTML=(r.value&&r.value.trim())?r.value:'<p>（空白文件）</p>';
+  const segs=marked?splitAtMarkers(root):[root];
+  if(!segs.length) segs.push(root);
+  const pdf=await PDFLib.PDFDocument.create(); let thumb=null;
+  for(const seg of segs){
+    const node=document.createElement('div'); node.className='doc-render'; node.appendChild(seg);
+    const res=await renderNodeToPdf(pdf,node,{fitPage:!!marked}); if(!thumb) thumb=res.thumb;
+  }
+  it.breakMode=marked?'orig':'auto'; it.origPages=marked?segs.length:0;
+  it.thumb=thumb; it.out={type:'pdf',bytes:await pdf.save(),pages:pdf.getPageCount()};
+}
+$('#docFont').addEventListener('change',()=>reconvert(['docx','sheet']));
+$('#docBreak').addEventListener('change',()=>reconvert(['docx']));
+function reconvert(kinds){
+  let any=false;
+  const seen=new Set();
+  state.items=state.items.filter(it=>{ if(!kinds.includes(it.kind)||it.via==='office'||!it.group) return true; if(seen.has(it.group)) return false; seen.add(it.group); return true; });
+  renderList();
+  for(const it of state.items){ if(kinds.includes(it.kind)&&it.via!=='office'&&(it.status==='ok'||it.status==='err')){ it.status='wait'; it.out=null; it.pages=null; it.pageMeta=null; it.thumb=null; it.open=false; it.msg=''; any=true; updateRow(it);} }
+  if(any){ hideResult(); updateSummary(); processQueue(); }
+}
+function trimRange(ws){
+  let r0=Infinity,c0=Infinity,r1=-1,c1=-1;
+  for(const k of Object.keys(ws)){ if(k[0]==='!') continue; const cell=ws[k]; if(!cell||cell.v===undefined||cell.v===null||cell.v==='') continue;
+    const a=XLSX.utils.decode_cell(k); if(a.r<r0)r0=a.r; if(a.c<c0)c0=a.c; if(a.r>r1)r1=a.r; if(a.c>c1)c1=a.c; }
+  if(r1<0) return false;
+  (ws['!merges']||[]).forEach(m=>{ if(m.s.r>=r0&&m.s.r<=r1&&m.s.c>=c0&&m.s.c<=c1){ r1=Math.max(r1,m.e.r); c1=Math.max(c1,m.e.c);} });
+  ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:r1,c:c1}}); return true;
+}
+async function convSheet(it){
+  await lib('xlsx');
+  const isCsv=/\.csv$/i.test(it.name);
+  const wb=isCsv? XLSX.read(await it.file.text(),{type:'string',cellDates:true}) : XLSX.read(new Uint8Array(await it.file.arrayBuffer()),{type:'array',cellDates:true});
+  const pdf=await PDFLib.PDFDocument.create(); let thumb=null, n=0; const meta=[];
+  for(const name of wb.SheetNames){
+    const ws=wb.Sheets[name]; if(!ws||!ws['!ref']||!trimRange(ws)) continue;
+    const html=XLSX.utils.sheet_to_html(ws,{header:'',footer:''});
+    const node=document.createElement('div'); node.className='sheet-render';
+    node.innerHTML=html;
+    node.querySelectorAll('td,th').forEach(td=>{ if((td.textContent||'').length>40){ const d=document.createElement('div'); d.className='wrapcell'; while(td.firstChild) d.appendChild(td.firstChild); td.appendChild(d);} });
+    const res=await renderNodeToPdf(pdf,node,{auto:true,fitWidth:true});
+    for(let k=0;k<res.pages;k++) meta.push({si:n,sheet:name,n:k+1});
+    if(!thumb) thumb=res.thumb; n++;
+  }
+  if(!n) throw new Error('試算表沒有內容');
+  it.pageMeta=meta; it.sheetCount=n;
+  it.thumb=thumb; it.out={type:'pdf',bytes:await pdf.save(),pages:pdf.getPageCount()};
+}
+
+/* ---------- 合併 ---------- */
+const MM=72/25.4;
+function addImagePage(out,img,o){
+  const mode=$('#imgMode').value, m=(+$('#imgMargin').value)*MM;
+  let W,H;
+  if(mode==='fit'){ const L=841.89, k=L/Math.max(o.w,o.h); W=o.w*k+2*m; H=o.h*k+2*m; }
+  else{ const land=mode==='a4auto'&&o.w>o.h; W=land?841.89:595.28; H=land?595.28:841.89; }
+  const p=out.addPage([W,H]);
+  const aw=W-2*m, ah=H-2*m, k=Math.min(aw/o.w,ah/o.h), dw=o.w*k, dh=o.h*k;
+  p.drawImage(img,{x:(W-dw)/2,y:(H-dh)/2,width:dw,height:dh});
+  return p;
+}
+const norm=a=>((Math.round(a)%360)+360)%360;
+function applyRot(p,rot){ if(!rot) return; const cur=norm(p.getRotation().angle); p.setRotation(PDFLib.degrees(norm(cur+rot))); }
+function pnSettings(){
+  return {on:$('#pnOn').checked,start:Math.trunc(+$('#pnStart').value||0),skip:Math.max(0,Math.trunc(+$('#pnSkip').value||0)),
+    pos:$('#pnPos').value,fmt:$('#pnFmt').value,size:+$('#pnSize').value||10};
+}
+async function stampNumbers(out,cfg){
+  const font=await out.embedFont(PDFLib.StandardFonts.Helvetica);
+  const pages=out.getPages(); const count=Math.max(0,pages.length-cfg.skip); const last=cfg.start+count-1;
+  pages.forEach((p,k)=>{
+    if(k<cfg.skip) return;
+    const n=cfg.start+(k-cfg.skip);
+    const label=cfg.fmt==='dash'?'- '+n+' -':cfg.fmt==='of'?n+' / '+last:String(n);
+    const size=cfg.size, tw=font.widthOfTextAtSize(label,size);
+    const r=norm(p.getRotation().angle);
+    let box; try{ box=p.getCropBox(); }catch(e){ const s=p.getSize(); box={x:0,y:0,width:s.width,height:s.height}; }
+    const w=box.width,h=box.height, W=(r%180)?h:w, H=(r%180)?w:h;
+    const m=Math.max(16,size*1.4);   // 放在 Excel 工作表標籤下方，不重疊
+    let u,v;
+    if(cfg.pos==='br'){u=W-m-tw;v=m;} else if(cfg.pos==='bl'){u=m;v=m;}
+    else if(cfg.pos==='tr'){u=W-m-tw;v=H-m-size*0.7;} else {u=(W-tw)/2;v=m;}
+    // 由「畫面上看到的座標」換算回頁面座標（考慮頁面旋轉）
+    let x,y;
+    if(r===90){x=w-v;y=u;} else if(r===180){x=w-u;y=h-v;} else if(r===270){x=v;y=h-u;} else {x=u;y=v;}
+    p.drawText(label,{x:box.x+x,y:box.y+y,size,font,color:PDFLib.rgb(0,0,0),rotate:PDFLib.degrees(r)});
+  });
+}
+$('#pnOn').onchange=()=>{ $('#pnOpts').classList.toggle('off',!$('#pnOn').checked); hideResult(); };
+['#pnStart','#pnSkip','#pnPos','#pnFmt','#pnSize','#imgMode','#imgMargin'].forEach(s=>$(s).addEventListener('change',hideResult));
+function showOv(t,d,p){ $('#ov').classList.add('show'); $('#ovT').textContent=t; $('#ovD').textContent=d||''; $('#ovP').style.width=Math.round((p||0)*100)+'%'; }
+function hideOv(){ $('#ov').classList.remove('show'); }
+function hideResult(){ $('#result').classList.remove('show','warn'); }
+function showResult(html,warn){ const r=$('#result'); r.classList.add('show'); r.classList.toggle('warn',!!warn); $('#resultMsg').innerHTML=html; }
+function outName(){ let n=($('#fname').value||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\.pdf$/i,''); if(!n) n='合併文件_'+today(); return n+'.pdf'; }
+
+$('#merge').onclick=async()=>{
+  const ready=state.items.filter(i=>i.status==='ok'&&selCount(i)>0); if(!ready.length) return;
+  $('#merge').disabled=true; hideResult();
+  try{
+    await lib('pdflib');
+    const out=await PDFLib.PDFDocument.create();
+    for(let i=0;i<ready.length;i++){
+      const it=ready[i]; showOv('合併中…',(i+1)+' / '+ready.length+'　'+it.name,i/ready.length);
+      await new Promise(r=>setTimeout(r,0));
+      if(it.out.type==='pdf'){
+        const src=await PDFLib.PDFDocument.load(it.out.bytes,{ignoreEncryption:true});
+        const use=it.pages.filter(p=>p.sel&&p.src<src.getPageCount());
+        const pages=await out.copyPages(src,use.map(p=>p.src));
+        pages.forEach((p,j)=>{ out.addPage(p); applyRot(p,use[j].rot); });
+      }else{
+        const img=it.out.fmt==='png'?await out.embedPng(it.out.bytes):await out.embedJpg(it.out.bytes);
+        applyRot(addImagePage(out,img,it.out),it.pages[0].rot);
+      }
+    }
+    const pn=pnSettings();
+    if(pn.on){ showOv('加上頁碼…','',0.94); await stampNumbers(out,pn); }
+    showOv('產生 PDF…','',0.97);
+    const name=outName(); out.setTitle(name.replace(/\.pdf$/i,'')); out.setCreator('多格式合併 PDF'); out.setProducer('pdf-lib');
+    const bytes=await out.save(); lastPdf=bytes; lastName=name;
+    hideOv();
+    const skipped=state.items.filter(i=>i.status==='err').length;
+    const info='已合併 <b>'+ready.length+'</b> 個檔案，共 <b>'+out.getPageCount()+'</b> 頁・'+fmtSize(bytes.length)+(skipped?'（略過 '+skipped+' 個無法轉換的檔案）':'');
+    await saveLast(info);
+  }catch(e){ console.error(e); hideOv(); showResult('⚠ 合併失敗：'+esc(e.message||e),true); }
+  finally{ updateSummary(); }
+};
+async function saveLast(info){
+  if(!lastPdf) return;
+  const dl=await getDl();
+  let isTop=false; try{ isTop=window.top===window.self; }catch(e){}
+  if(!dl&&(IS_LOCALHOST||isTop)){
+    const url=URL.createObjectURL(new Blob([lastPdf],{type:'application/pdf'}));
+    const a=document.createElement('a'); a.href=url; a.download=lastName; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    showResult('✅ '+info+'<br>已下載「'+esc(lastName)+'」（在瀏覽器的下載資料夾）'); return;
+  }
+  if(!dl){
+    // 有些檢視畫面沒有下載功能：先嘗試一般下載，不行再引導到瀏覽器開啟
+    try{
+      const url=URL.createObjectURL(new Blob([lastPdf],{type:'application/pdf'}));
+      const a=document.createElement('a'); a.href=url; a.download=lastName; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),120000);
+    }catch(e){}
+    showResult(info+'<br>這個畫面（例如 Claude App 內的預覽）可能不支援下載；若沒有開始下載，請'+
+      '<a href="https://claude.ai/artifact/TvvBAb3y8s9RTKh6rxyxnn" target="_blank" rel="noopener" style="color:var(--accent)">用瀏覽器開啟這個工具</a>'+
+      '，重新加入檔案後再合併下載。',true);
+    return;
+  }
+  try{
+    await dl.save({filename:lastName,data:new Blob([lastPdf],{type:'application/pdf'})});
+    showResult('✅ '+info+'<br>已存為「'+esc(lastName)+'」');
+  }catch(e){
+    const code=e&&e.code;
+    const why=code==='declined'?'你取消了下載。':code==='rate_limited'?'下載確認視窗已開啟或太頻繁，請稍後再試。':code==='too_large'?'檔案太大，無法在此下載。':'目前無法下載（'+esc(code||e.message||e)+'）。';
+    showResult(info+'<br>'+why+'可按「再次下載」。',true);
+  }
+}
+$('#again').onclick=()=>saveLast('PDF 已備妥');
+
+renderList();
+})();
+</script>
+</body>
+</html>
