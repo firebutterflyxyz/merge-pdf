@@ -167,6 +167,34 @@ body.is-dragging, body.is-dragging *{cursor:grabbing!important;user-select:none!
 .sheet-render td,.sheet-render th{border:1px solid #b9bec7;padding:3px 6px;white-space:nowrap;vertical-align:top}
 .sheet-render .wrapcell{max-width:300px;white-space:normal;word-break:break-word}
 
+/* ---- 放大檢視 ---- */
+.tzoom{position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:7px;border:1px solid var(--line);
+  background:color-mix(in srgb,var(--panel) 85%,transparent);cursor:pointer;font-size:13px;padding:0;z-index:2}
+.tzoom:hover{border-color:var(--accent)}
+.viewer{position:fixed;inset:0;z-index:40;background:#0b0c10;display:flex;flex-direction:column;color:#e7e9ee}
+.viewer[hidden]{display:none}
+.vw-top,.vw-bottom{display:flex;align-items:center;gap:10px;padding:10px 14px;flex:none;flex-wrap:wrap}
+.vw-top{padding-top:calc(10px + env(safe-area-inset-top))}
+.vw-bottom{justify-content:center;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.vw-title{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vw-tools{display:flex;align-items:center;gap:6px}
+.vw-zoom{min-width:48px;text-align:center;font-size:13px;color:#aab1bf;font-variant-numeric:tabular-nums}
+.vb{min-width:36px;height:36px;border-radius:9px;border:1px solid #3a404c;background:#1d2129;color:#e7e9ee;font:inherit;font-size:15px;cursor:pointer;padding:0 8px}
+.vb:hover{border-color:#4f8cff}
+.vb.wide{padding:0 14px;font-size:14px}
+.vb.sel.on{background:#4f8cff;border-color:#4f8cff;color:#fff}
+.vb.sel:not(.on){color:#aab1bf}
+.vw-pos{font-size:13px;color:#aab1bf;min-width:60px;text-align:center;font-variant-numeric:tabular-nums}
+.vw-stage{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:grab}
+.vw-stage.drag{cursor:grabbing}
+.vw-stage img{position:absolute;left:50%;top:50%;max-width:none;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,.5);
+  user-select:none;-webkit-user-drag:none;will-change:transform}
+.vw-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aab1bf;font-size:14px;pointer-events:none}
+.vw-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border-radius:12px;border:1px solid #3a404c;
+  background:rgba(29,33,41,.85);color:#e7e9ee;font-size:30px;cursor:pointer;z-index:2;line-height:1}
+.vw-nav.prev{left:10px}.vw-nav.next{right:10px}
+.vw-nav:disabled{visibility:hidden}
+@media (max-width:560px){ .vw-nav{width:36px;height:52px;font-size:24px} .vb.wide{padding:0 10px} }
 /* ---- 剪刀 ---- */
 .pgrid{padding:2px}
 .tl .tlt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -260,6 +288,7 @@ body.is-dragging, body.is-dragging *{cursor:grabbing!important;user-select:none!
           <li>Shift＋點選可連續選取</li>
           <li>輸入範圍：<code>1-3,5,8-</code>（8- 表示到最後一頁）</li>
           <li>單頁 ↻ 旋轉，或對已選頁整批旋轉</li>
+          <li>按縮圖左上 🔍（電腦也可雙擊縮圖）放大檢視，可翻頁、縮放、直接選頁與旋轉</li>
           <li>Excel 依工作表分組，可整張表選取或排除</li>
           <li>按頁碼旁的 ✂，從那頁前面剪開成兩項，各自拖曳排序；相鄰的兩段可按「接回」</li>
         </ul>
@@ -393,6 +422,26 @@ body.is-dragging, body.is-dragging *{cursor:grabbing!important;user-select:none!
   <button class="btn primary" id="merge" disabled>合併並下載 PDF</button>
 </div></div>
 
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="放大檢視">
+  <div class="vw-top">
+    <div class="vw-title" id="vwTitle"></div>
+    <div class="vw-tools">
+      <button class="vb" id="vwOut" title="縮小" aria-label="縮小">－</button>
+      <span class="vw-zoom" id="vwZoom">100%</span>
+      <button class="vb" id="vwIn" title="放大" aria-label="放大">＋</button>
+      <button class="vb wide" id="vwFit" title="符合畫面">符合</button>
+      <button class="vb" id="vwClose" title="關閉（Esc）" aria-label="關閉">✕</button>
+    </div>
+  </div>
+  <div class="vw-stage" id="vwStage"><img id="vwImg" alt="" draggable="false"><div class="vw-load" id="vwLoad">載入中…</div></div>
+  <button class="vw-nav prev" id="vwPrev" aria-label="上一頁">‹</button>
+  <button class="vw-nav next" id="vwNext" aria-label="下一頁">›</button>
+  <div class="vw-bottom">
+    <button class="vb wide sel" id="vwSel">✓ 要這頁</button>
+    <button class="vb wide" id="vwRot">↻ 旋轉</button>
+    <span class="vw-pos" id="vwPos"></span>
+  </div>
+</div>
 <div class="overlay" id="ov"><div class="ov-box"><div class="t" id="ovT">處理中…</div><div class="d" id="ovD"></div><div class="prog"><i id="ovP"></i></div></div></div>
 <div class="full-drop" id="fullDrop">放開以加入檔案</div>
 <div id="stage"></div>
@@ -614,7 +663,7 @@ function buildPanel(it,panel){
         '<button class="btn sm" data-a="sheetOn">選此表</button><button class="btn sm" data-a="sheetOff">不要此表</button></div>'; }
     const label=m?('第 '+m.n+' 頁'):('第 '+(p.src+1)+' 頁');
     const sub=m?'<div class="tsn" title="'+esc(m.sheet)+'（第'+m.n+'頁）">'+esc(m.sheet)+'・#'+(p.src+1)+'</div>':'';
-    html+='<div class="tile" data-i="'+i+'"><div class="tim"><span class="ph">'+(p.src+1)+'</span></div>'+
+    html+='<div class="tile" data-i="'+i+'"><button class="tzoom" data-a="zoom" title="放大看這頁" aria-label="放大'+label+'">🔍</button><div class="tim"><span class="ph">'+(p.src+1)+'</span></div>'+
       '<div class="tl"><span class="chk">✓</span><span class="tlt">'+label+'</span>'+(i>0?'<button class="cut" data-a="cut" title="從這頁前面剪開，分成兩項" aria-label="從'+label+'前面剪開">✂</button>':'')+'</div>'+sub+
       '<button class="trot" data-a="rot" title="旋轉這頁" aria-label="旋轉'+esc(m?m.sheet+' ':'')+label+'">↻</button></div>';
   });
@@ -715,6 +764,7 @@ $('#list').addEventListener('click',e=>{
   if(panel){
     const row=panel.closest('.row'); const it=state.items.find(x=>x.id===+row.dataset.id); if(!it) return;
     const b=e.target.closest('button'); const tile=e.target.closest('.tile');
+    if(b&&b.dataset.a==='zoom'&&tile){ openViewer(it,+tile.dataset.i); return; }
     if(b&&b.dataset.a==='cut'&&tile){ splitItem(it,+tile.dataset.i); return; }
     if(b&&b.dataset.a==='rot'&&tile){ const p=it.pages[+tile.dataset.i]; p.rot=(p.rot+90)%360; hideResult(); updateRow(it); return; }
     if(b&&b.dataset.a){ panelAction(it,b.dataset.a,b); return; }
@@ -737,7 +787,7 @@ $('#list').addEventListener('click',e=>{
 });
 $('#sortName').onclick=()=>{const c=new Intl.Collator('zh-Hant',{numeric:true,sensitivity:'base'});state.items.sort((a,b)=>c.compare(a.name,b.name));hideResult();renderList();};
 $('#reverse').onclick=()=>{state.items.reverse();hideResult();renderList();};
-$('#clear').onclick=()=>{state.items=[];hideResult();renderList();};
+$('#clear').onclick=()=>{if(!vwEl.hidden) closeViewer(); state.items=[];hideResult();renderList();};
 
 /* ---------- 拖曳排序（滑鼠、觸控皆可） ---------- */
 let drag=null;
@@ -777,6 +827,139 @@ function tick(){
   else if(drag.y>bottom) window.scrollBy(0,Math.ceil((drag.y-bottom)/4));
   reposition(); drag.raf=requestAnimationFrame(tick);
 }
+
+
+/* ---------- 放大檢視 ---------- */
+const VW={it:null,i:0,zoom:1,tx:0,ty:0,w:0,h:0,token:0,url:null,doc:null,docFor:null,ptrs:new Map(),pinch:null,moved:false,start:null};
+const vwEl=$('#viewer'), vwImg=$('#vwImg'), vwStage=$('#vwStage');
+function openViewer(it,i){
+  VW.it=it; VW.i=i; vwEl.hidden=false; document.body.style.overflow='hidden';
+  showViewerPage();
+}
+function closeViewer(){
+  vwEl.hidden=true; document.body.style.overflow=''; VW.token++;
+  if(VW.url){ URL.revokeObjectURL(VW.url); VW.url=null; } vwImg.removeAttribute('src');
+  if(VW.doc){ try{VW.doc.destroy();}catch(e){} VW.doc=null; VW.docFor=null; }
+  VW.it=null;
+}
+function vwPage(){ return VW.it&&VW.it.pages[VW.i]; }
+function vwInfo(){
+  const it=VW.it,p=vwPage(); if(!p) return;
+  const m=p.meta;
+  $('#vwTitle').textContent=it.name+'・'+(m?m.sheet+' 第 '+m.n+' 頁':'第 '+(p.src+1)+' 頁');
+  $('#vwPos').textContent=(VW.i+1)+' / '+it.pages.length;
+  $('#vwPrev').disabled=VW.i<=0; $('#vwNext').disabled=VW.i>=it.pages.length-1;
+  const sb=$('#vwSel'); sb.classList.toggle('on',p.sel); sb.textContent=p.sel?'✓ 要這頁':'✗ 不要這頁';
+}
+async function showViewerPage(){
+  const it=VW.it,p=vwPage(); if(!p) return closeViewer();
+  const tk=++VW.token; vwInfo();
+  VW.zoom=1; VW.tx=0; VW.ty=0;
+  $('#vwLoad').style.display='flex'; vwImg.style.visibility='hidden';
+  if(p.thumb){ vwImg.src=p.thumb; await vwImg.decode().catch(()=>{}); if(tk!==VW.token) return; VW.w=vwImg.naturalWidth; VW.h=vwImg.naturalHeight; vwImg.style.visibility='visible'; vwApply(); }
+  try{
+    let blob;
+    if(it.out.type==='img'){ blob=new Blob([it.out.bytes],{type:it.out.fmt==='png'?'image/png':'image/jpeg'}); }
+    else{
+      const P=await pdfjsReady();
+      if(VW.docFor!==it.out){ if(VW.doc){ try{VW.doc.destroy();}catch(e){} } VW.doc=await P.getDocument({data:it.out.bytes.slice(),isEvalSupported:false}).promise; VW.docFor=it.out; }
+      if(tk!==VW.token) return;
+      const page=await VW.doc.getPage(p.src+1); const v1=page.getViewport({scale:1});
+      const target=Math.min(2600,Math.max(1600,Math.max(window.innerWidth,window.innerHeight)*(window.devicePixelRatio||1)*1.3));
+      const vp=page.getViewport({scale:target/Math.max(v1.width,v1.height)});
+      const c=document.createElement('canvas'); c.width=Math.ceil(vp.width); c.height=Math.ceil(vp.height);
+      const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:g,viewport:vp}).promise;
+      if(tk!==VW.token){ c.width=c.height=0; return; }
+      blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92)); c.width=c.height=0;
+    }
+    if(tk!==VW.token||!blob) return;
+    const url=URL.createObjectURL(blob);
+    const keep={zoom:VW.zoom,tx:VW.tx,ty:VW.ty};
+    vwImg.src=url; await vwImg.decode().catch(()=>{});
+    if(tk!==VW.token){ URL.revokeObjectURL(url); return; }
+    if(VW.url) URL.revokeObjectURL(VW.url); VW.url=url;
+    VW.w=vwImg.naturalWidth; VW.h=vwImg.naturalHeight; Object.assign(VW,keep);
+    vwImg.style.visibility='visible'; vwApply();
+  }catch(e){ console.warn('viewer',e); if(!p.thumb){ $('#vwLoad').textContent='無法顯示這頁'; return; } }
+  if(tk===VW.token) $('#vwLoad').style.display='none';
+}
+function vwBase(){
+  const p=vwPage(); const r=p?p.rot%180!==0:false;
+  const sw=vwStage.clientWidth-24, sh=vwStage.clientHeight-24;
+  const w=r?VW.h:VW.w, h=r?VW.w:VW.h; if(!w||!h) return 1;
+  return Math.min(sw/w,sh/h);
+}
+function vwApply(){
+  const p=vwPage(); if(!p||!VW.w) return;
+  const b=vwBase();
+  vwImg.style.width=(VW.w*b)+'px'; vwImg.style.height=(VW.h*b)+'px';
+  vwImg.style.transform='translate(-50%,-50%) translate('+VW.tx+'px,'+VW.ty+'px) scale('+VW.zoom+') rotate('+p.rot+'deg)';
+  $('#vwZoom').textContent=Math.round(VW.zoom*100)+'%';
+}
+function vwZoomAt(k,cx,cy){
+  const z=Math.min(8,Math.max(0.5,VW.zoom*k)); k=z/VW.zoom;
+  const r=vwStage.getBoundingClientRect();
+  const px=(cx===undefined?0:cx-(r.left+r.width/2)), py=(cy===undefined?0:cy-(r.top+r.height/2));
+  VW.tx=px-(px-VW.tx)*k; VW.ty=py-(py-VW.ty)*k; VW.zoom=z;
+  if(z<=1){ VW.tx=0; VW.ty=0; }
+  vwApply();
+}
+function vwGo(d){ if(!VW.it) return; const n=VW.i+d; if(n<0||n>=VW.it.pages.length) return; VW.i=n; showViewerPage(); }
+$('#vwPrev').onclick=()=>vwGo(-1); $('#vwNext').onclick=()=>vwGo(1);
+$('#vwIn').onclick=()=>vwZoomAt(1.25); $('#vwOut').onclick=()=>vwZoomAt(0.8);
+$('#vwFit').onclick=()=>{VW.zoom=1;VW.tx=0;VW.ty=0;vwApply();};
+$('#vwClose').onclick=closeViewer;
+$('#vwSel').onclick=()=>{ const p=vwPage(); if(!p) return; p.sel=!p.sel; hideResult(); updateRow(VW.it); updateSummary(); vwInfo(); };
+$('#vwRot').onclick=()=>{ const p=vwPage(); if(!p) return; p.rot=(p.rot+90)%360; VW.tx=0; VW.ty=0; hideResult(); updateRow(VW.it); vwApply(); };
+window.addEventListener('resize',()=>{ if(!vwEl.hidden) vwApply(); });
+window.addEventListener('keydown',e=>{
+  if(vwEl.hidden) return;
+  if(e.key==='Escape'){ e.preventDefault(); closeViewer(); }
+  else if(e.key==='ArrowLeft'){ e.preventDefault(); vwGo(-1); }
+  else if(e.key==='ArrowRight'){ e.preventDefault(); vwGo(1); }
+  else if(e.key==='+'||e.key==='='){ e.preventDefault(); vwZoomAt(1.25); }
+  else if(e.key==='-'){ e.preventDefault(); vwZoomAt(0.8); }
+});
+vwStage.addEventListener('wheel',e=>{ e.preventDefault(); vwZoomAt(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY); },{passive:false});
+vwStage.addEventListener('dblclick',e=>{ if(e.target!==vwImg) return; if(VW.zoom>1.05){ VW.zoom=1;VW.tx=0;VW.ty=0;vwApply(); } else vwZoomAt(2.5,e.clientX,e.clientY); });
+vwStage.addEventListener('pointerdown',e=>{
+  vwStage.setPointerCapture(e.pointerId);
+  VW.ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(VW.ptrs.size===1){ VW.moved=false; VW.start={x:e.clientX,y:e.clientY,tx:VW.tx,ty:VW.ty,t:Date.now(),onImg:e.target===vwImg}; vwStage.classList.add('drag'); }
+  if(VW.ptrs.size===2){ const [a,b]=[...VW.ptrs.values()]; VW.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:VW.zoom}; VW.moved=true; }
+});
+vwStage.addEventListener('pointermove',e=>{
+  if(!VW.ptrs.has(e.pointerId)) return;
+  VW.ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(VW.ptrs.size>=2&&VW.pinch){
+    const [a,b]=[...VW.ptrs.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y);
+    vwZoomAt((VW.pinch.z*d/VW.pinch.d)/VW.zoom,(a.x+b.x)/2,(a.y+b.y)/2); return;
+  }
+  const s=VW.start; if(!s) return;
+  const dx=e.clientX-s.x, dy=e.clientY-s.y;
+  if(Math.abs(dx)+Math.abs(dy)>6) VW.moved=true;
+  if(VW.zoom>1.01){ VW.tx=s.tx+dx; VW.ty=s.ty+dy; vwApply(); }
+});
+function vwPtrEnd(e){
+  if(!VW.ptrs.has(e.pointerId)) return;
+  VW.ptrs.delete(e.pointerId);
+  if(VW.ptrs.size<2) VW.pinch=null;
+  if(VW.ptrs.size===0){
+    vwStage.classList.remove('drag');
+    const s=VW.start; VW.start=null; if(!s) return;
+    const dx=e.clientX-s.x, dy=e.clientY-s.y;
+    if(VW.zoom<=1.01&&Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-s.t<800){ vwGo(dx<0?1:-1); return; }
+    if(!VW.moved&&!s.onImg&&e.type==='pointerup') closeViewer();   // 點大圖外面的暗處關閉
+  }
+}
+vwStage.addEventListener('pointerup',vwPtrEnd); vwStage.addEventListener('pointercancel',vwPtrEnd);
+$('#list').addEventListener('dblclick',e=>{
+  const tile=e.target.closest('.tile'); if(!tile||e.target.closest('button')) return;
+  const row=tile.closest('.row'); const it=state.items.find(x=>x.id===+row.dataset.id); if(!it) return;
+  const i=+tile.dataset.i;   // 雙擊的兩下點選會互相抵消，勾選狀態不變
+  openViewer(it,i);
+});
 
 /* ---------- 加入檔案：點選、拖入、貼上 ---------- */
 const drop=$('#drop'), fileIn=$('#file');
